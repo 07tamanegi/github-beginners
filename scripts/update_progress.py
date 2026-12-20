@@ -18,14 +18,20 @@ if event_name == "push":
     event = json.loads(event_path.read_text(encoding="utf-8"))
 
     for commit in event.get("commits", []):
-        changed_files = (
-            commit.get("added", [])
-            + commit.get("modified", [])
-            + commit.get("removed", [])
-        )
+    changed_files = (
+        commit.get("added", [])
+        + commit.get("modified", [])
+        + commit.get("removed", [])
+    )
 
-        if any(path.startswith("community/members/") for path in changed_files):
-            status["first_commit"] = True
+    print("検出した変更ファイル:", changed_files)
+
+    if any(
+        path.startswith("community/members/")
+        for path in changed_files
+    ):
+        print("Commit課題をクリアしました")
+        status["first_commit"] = True
 
     # 指定ブランチへのPushを確認
     if ref_name == "feature/add-article":
