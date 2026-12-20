@@ -12,30 +12,32 @@ event_name = os.environ.get("EVENT_NAME", "")
 ref_name = os.environ.get("REF_NAME", "")
 pr_merged = os.environ.get("PR_MERGED", "").lower() == "true"
 
+
 # Pushされたファイルを確認する
 if event_name == "push":
     event_path = Path(os.environ["GITHUB_EVENT_PATH"])
     event = json.loads(event_path.read_text(encoding="utf-8"))
 
     for commit in event.get("commits", []):
-    changed_files = (
-        commit.get("added", [])
-        + commit.get("modified", [])
-        + commit.get("removed", [])
-    )
+        changed_files = (
+            commit.get("added", [])
+            + commit.get("modified", [])
+            + commit.get("removed", [])
+        )
 
-    print("検出した変更ファイル:", changed_files)
+        print("検出した変更ファイル:", changed_files)
 
-    if any(
-        path.startswith("community/members/")
-        for path in changed_files
-    ):
-        print("Commit課題をクリアしました")
-        status["first_commit"] = True
+        if any(
+            path.startswith("community/members/")
+            for path in changed_files
+        ):
+            print("Commit課題をクリアしました")
+            status["first_commit"] = True
 
     # 指定ブランチへのPushを確認
     if ref_name == "feature/add-article":
         status["branch"] = True
+
 
 # Pull Requestがマージされたことを確認
 if event_name == "pull_request" and pr_merged:
