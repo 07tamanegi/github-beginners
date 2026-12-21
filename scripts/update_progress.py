@@ -3,22 +3,37 @@ import json
 import os
 from pathlib import Path
 
+# ファイルの場所
 status_path = Path("progress/status.json")
 readme_path = Path("progress/README.md")
+event_path = Path(os.environ["GITHUB_EVENT_PATH"])
 
-status = json.loads(status_path.read_text(encoding="utf-8"))
-
+# 環境変数
 event_name = os.environ.get("EVENT_NAME", "")
 ref_name = os.environ.get("REF_NAME", "")
-pr_merged = os.environ.get("PR_MERGED", "").lower() == "true"
+pr_head_ref = os.environ.get("PR_HEAD_REF", "")
 
+# イベント情報を読み込む
+event = json.loads(event_path.read_text(encoding="utf-8"))
 
-# Pushされたファイルを確認する
+# 現在の進捗を読み込む
+status = json.loads(status_path.read_text(encoding="utf-8"))
+
+print("イベント:", event_name)
+print("ブランチ:", ref_name)
+
+# -------------------------
+# Pushイベントの判定
+# -------------------------
+
 if event_name == "push":
-    event_path = Path(os.environ["GITHUB_EVENT_PATH"])
-    event = json.loads(event_path.read_text(encoding="utf-8"))
 
-    for commit in event.get("commits", []):
+    commits = event.get("commits", [])
+
+    print("Commit数:", len(commits))
+
+    for commit in commits:
+
         changed_files = (
             commit.get("added", [])
             + commit.get("modified", [])
@@ -27,29 +42,51 @@ if event_name == "push":
 
         print("検出した変更ファイル:", changed_files)
 
+        # Commit課題
         if any(
             path.startswith("community/members/")
             for path in changed_files
         ):
-            print("Commit課題をクリアしました")
             status["first_commit"] = True
+            print("初めてのCommit: CLEAR")
 
-    # 指定ブランチへのPushを確認
+    # Branch課題
     if ref_name == "feature/add-article":
         status["branch"] = True
+        print("Branch: CLEAR")
 
 
-# Pull Requestがマージされたことを確認
-if event_name == "pull_request" and pr_merged:
+# -------------------------
+# Pull Requestイベントの判定
+# -------------------------
+
+if event_name == "pull_request":
+
+    print("PRの元ブランチ:", pr_head_ref)
+
+    # 指定ブランチからPRが作られたか確認
+    if pr_head_ref == "feature/add-article":
+        status["branch"] = True
+
+    # PR作成課題
     status["pull_request"] = True
+    print("Pull Request: CLEAR")
 
+
+# -------------------------
 # JSONを保存
+# -------------------------
+
 status_path.write_text(
     json.dumps(status, ensure_ascii=False, indent=2) + "\n",
     encoding="utf-8"
 )
 
+
+# -------------------------
 # Markdownを生成
+# -------------------------
+
 tasks = [
     ("初めてのCommit", "first_commit"),
     ("Branch", "branch"),
@@ -63,14 +100,24 @@ lines = [
     "",
     "このページはGitHub Actionsによって自動更新されます。",
     "",
-    f"**進捗：{cleared} / {len(tasks)} クリア**",
+    f"## 進捗：{cleared} / {len(tasks)} クリア",
     "",
     "| 課題 | 状態 |",
     "|---|---|",
 ]
 
 for title, key in tasks:
-    mark = "✅ CLEAR" if status[key] else "⬜ 未クリア"
+
+    if status[key]:
+        mark = "✅ CLEAR"
+    else:
+        mark = "⬜ 未クリア"
+
     lines.append(f"| {title} | {mark} |")
 
-readme_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+readme_path.write_text(
+    "\n".join(lines) + "\n",
+    encoding="utf-8"
+)
+
+print("進捗ファイルを更新しました")
