@@ -1,4 +1,4 @@
-
+import subprocess
 import json
 import os
 from pathlib import Path
@@ -22,38 +22,68 @@ status = json.loads(status_path.read_text(encoding="utf-8"))
 print("イベント:", event_name)
 print("ブランチ:", ref_name)
 
+
 # -------------------------
 # Pushイベントの判定
 # -------------------------
 
 if event_name == "push":
 
-    commits = event.get("commits", [])
+    before = event.get("before", "")
+    after = event.get("after", "")
 
-    print("Commit数:", len(commits))
+    print("Push前:", before)
+    print("Push後:", after)
 
-    for commit in commits:
+    # GitHub APIで変更ファイル一覧を取得
+    endpoint = None
 
-        changed_files = (
-            commit.get("added", [])
-            + commit.get("modified", [])
-            + commit.get("removed", [])
+    if before and not before.startswith("0000000"):
+        # 通常のPush：Push前とPush後を比較
+        endpoint = (
+            f"repos/{os.environ['GITHUB_REPOSITORY']}"
+            f"/compare/{before}...{after}"
+        )
+    else:
+        # 新しいブランチへの初回Push
+        endpoint = (
+            f"repos/{os.environ['GITHUB_REPOSITORY']}"
+            f"/commits/{after}"
         )
 
-        print("検出した変更ファイル:", changed_files)
+    result = subprocess.run(
+        ["gh", "api", endpoint],
+        capture_output=True,
+        text=True
+    )
 
-        # Commit課題
-        if any(
-            path.startswith("community/members/")
-            for path in changed_files
-        ):
-            status["first_commit"] = True
-            print("初めてのCommit: CLEAR")
+    if result.returncode != 0:
+        print("GitHub APIエラー:")
+        print(result.stderr)
+        raise RuntimeError("変更ファイルを取得できませんでした")
+
+    diff_data = json.loads(result.stdout)
+
+    changed_files = [
+        file["filename"]
+        for file in diff_data.get("files", [])
+    ]
+
+    print("検出した変更ファイル:", changed_files)
+
+    # Commit課題
+    if any(
+        path.startswith("community/members/")
+        for path in changed_files
+    ):
+        status["first_commit"] = True
+        print("初めてのCommit: CLEAR")
 
     # Branch課題
     if ref_name == "feature/add-article":
         status["branch"] = True
         print("Branch: CLEAR")
+    
 
 
 # -------------------------
