@@ -73,7 +73,7 @@ if event_name == "push":
 
     # Commit課題
     if any(
-        path.startswith("community/members/")
+        path.startswith("articles/")
         for path in changed_files
     ):
         status["first_commit"] = True
